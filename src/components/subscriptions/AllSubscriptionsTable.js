@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Eye, MoreHorizontal, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Eye, MoreHorizontal, ChevronLeft, ChevronRight, Settings2 } from 'lucide-react'
 import Badge from '@/components/ui/Badge'
+import { statusDisplayName } from '@/constants/subscriptionStatus'
 
 const badgeMap = {
   active: 'active',
@@ -12,9 +13,10 @@ const badgeMap = {
   rejected: 'rejected',
   cancelled: 'cancelled',
   approved: 'approved',
+  suspended: 'suspended',
 }
 
-export default function AllSubscriptionsTable({ subscriptions = [], meta = {}, page, onPageChange, onView }) {
+export default function AllSubscriptionsTable({ subscriptions = [], meta = {}, page, onPageChange, onView, onManageStatus }) {
   const [openMenu, setOpenMenu] = useState(null)
   const totalPages = meta.totalPages || 1
   const total = meta.total || subscriptions.length
@@ -55,7 +57,7 @@ export default function AllSubscriptionsTable({ subscriptions = [], meta = {}, p
                   <span className="text-sm text-slate-600">{s.plan}</span>
                 </td>
                 <td className="px-4 py-3.5">
-                  <Badge variant={badgeMap[s.status] || 'default'}>{s.status}</Badge>
+                  <Badge variant={badgeMap[s.status] || 'default'}>{statusDisplayName(s.status)}</Badge>
                 </td>
                 <td className="px-4 py-3.5">
                   <span className="text-sm text-slate-600">{s.startDate}</span>
@@ -92,10 +94,18 @@ export default function AllSubscriptionsTable({ subscriptions = [], meta = {}, p
                   {openMenu === s.id && (
                     <>
                       <div className="fixed inset-0 z-10" onClick={() => setOpenMenu(null)} />
-                      <div className="absolute right-0 top-full mt-0.5 w-40 bg-white rounded-lg border border-slate-200 shadow-xl z-20 py-1">
+                      <div className="absolute right-0 top-full mt-0.5 w-48 bg-white rounded-lg border border-slate-200 shadow-xl z-20 py-1">
                         <button onClick={() => { setOpenMenu(null); onView(s); }} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50">
                           <Eye size={15} /> View Details
                         </button>
+                        {onManageStatus && (
+                          <>
+                            <div className="my-1 h-px bg-slate-100" />
+                            <button onClick={() => { setOpenMenu(null); onManageStatus(s); }} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50">
+                              <Settings2 size={15} /> Manage Status
+                            </button>
+                          </>
+                        )}
                       </div>
                     </>
                   )}

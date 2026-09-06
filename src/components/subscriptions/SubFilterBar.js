@@ -2,7 +2,7 @@
 
 import { Search, RotateCcw } from 'lucide-react'
 
-const statuses = ['All', 'ACTIVE', 'PENDING', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED']
+const statuses = ['All', 'ACTIVE', 'PENDING', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED', 'SUSPENDED']
 const plans = ['All', 'MONTHLY', 'ANNUAL']
 const types = ['All', 'PAID', 'TRIAL']
 

@@ -36,6 +36,11 @@ function normalizeSubscription(s) {
     paymentDate: startDate,
     requestedOn: fmtDate(s.createdAt),
     paymentRef: '',
+    suspensionCount: s.suspensionCount || 0,
+    suspendedAt: s.suspendedAt || null,
+    suspensionEndsAt: s.suspensionEndsAt || null,
+    lastStatusChangedAt: s.lastStatusChangedAt || null,
+    statusHistory: Array.isArray(s.statusHistory) ? s.statusHistory : [],
   }
 }
 

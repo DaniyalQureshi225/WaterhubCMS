@@ -22,6 +22,11 @@ export async function rejectSubscription(id, reason) {
   return data
 }
 
+export async function updateSubscriptionStatus(subscriptionId, payload) {
+  const { data } = await apiClient.patch(ENDPOINTS.SUBSCRIPTIONS.STATUS(subscriptionId), payload)
+  return data
+}
+
 export async function getPlans() {
   const { data } = await apiClient.get(ENDPOINTS.SUBSCRIPTIONS.PLANS.LIST)
   return data

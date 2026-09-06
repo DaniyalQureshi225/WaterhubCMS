@@ -13,6 +13,7 @@ import AllSubscriptionsTable from '@/components/subscriptions/AllSubscriptionsTa
 import TrialUsersTable from '@/components/subscriptions/TrialUsersTable'
 import ApprovalDrawer from '@/components/subscriptions/ApprovalDrawer'
 import SubDetailsDrawer from '@/components/subscriptions/SubDetailsDrawer'
+import StatusChangeModal from '@/components/subscriptions/StatusChangeModal'
 import RenewModal from '@/components/subscriptions/RenewModal'
 import SubscriptionCharts from '@/components/subscriptions/SubscriptionCharts'
 import BusinessRules from '@/components/subscriptions/BusinessRules'
@@ -22,15 +23,17 @@ import TrialSettingsModal from '@/components/subscriptions/TrialSettingsModal'
 import { useAdminSubscriptions } from '@/hooks/useAdminSubscriptions'
 import { useAdminPlans } from '@/hooks/useAdminPlans'
 import { useSubscriptionAnalytics } from '@/hooks/useSubscriptionAnalytics'
-import { approveSubscription, rejectSubscription, createPlan, updatePlan, deletePlan, getSubscriptionById } from '@/services/subscription.service'
+import { approveSubscription, rejectSubscription, createPlan, updatePlan, deletePlan, getSubscriptionById, updateSubscriptionStatus } from '@/services/subscription.service'
 import { buildPlanPayload } from '@/api/payloads'
 import { scheduleSubscriptionExpiryNotifications } from '@/utils/subscriptionExpiryNotifications'
+import { normalizeSubscriptionDetail } from '@/utils/subscriptionNormalizer'
 
 export default function SubscriptionsPage() {
   const [filters, setFilters] = useState({ search: '', status: '', type: '', plan: '', dateFrom: '', dateTo: '' })
   const [page, setPage] = useState(1)
   const [viewingApproval, setViewingApproval] = useState(null)
   const [viewingSub, setViewingSub] = useState(null)
+  const [statusTarget, setStatusTarget] = useState(null)
   const [renewTarget, setRenewTarget] = useState(null)
   const [showRenew, setShowRenew] = useState(false)
   const [showPlanForm, setShowPlanForm] = useState(false)
@@ -114,6 +117,61 @@ export default function SubscriptionsPage() {
     },
   })
 
+  function getStatusChangeErrorMessage(err) {
+    const status = err.response?.status
+    const backendMessage = err.response?.data?.message || ''
+    if (status === 400) {
+      const lower = backendMessage.toLowerCase()
+      if (lower.includes('invalid status transition')) {
+        return 'Unable to update subscription status. Invalid status transition.'
+      }
+      if (lower.includes('maximum suspension')) {
+        return backendMessage || 'Maximum suspension limit reached.'
+      }
+      if (lower.includes('not found')) {
+        return 'Subscription not found.'
+      }
+      if (backendMessage) return backendMessage
+      return 'Unable to update subscription status. Invalid request.'
+    }
+    if (status === 401) return 'Your session has expired. Please log in again.'
+    if (status === 403) return 'You do not have permission to update subscription status.'
+    if (status >= 500) return 'Unable to update subscription status. Please try again.'
+    if (backendMessage) return backendMessage
+    return 'Unable to update subscription status. Please try again.'
+  }
+
+  const statusChangeMutation = useMutation({
+    mutationFn: ({ id, payload }) => updateSubscriptionStatus(id, payload),
+    onSuccess: (res, { id }) => {
+      if (res?.success === false) {
+        toast.error(res?.message || 'Unable to update subscription status.')
+        return
+      }
+      const updated = res?.data
+      if (updated) {
+        queryClient.setQueriesData({ queryKey: ['admin-subscriptions'] }, (old) => {
+          if (!old || !Array.isArray(old.data)) return old
+          return {
+            ...old,
+            data: old.data.map(item => (item._id === updated._id ? { ...item, ...updated } : item)),
+          }
+        })
+        queryClient.setQueriesData({ queryKey: ['subscription-detail', id] }, (old) => {
+          if (!old) return old
+          return { ...old, data: { ...(old.data || {}), ...updated } }
+        })
+      }
+      toast.success(res?.message || 'Subscription status updated successfully.')
+      setStatusTarget(null)
+      queryClient.invalidateQueries({ queryKey: ['admin-subscriptions'] })
+      queryClient.invalidateQueries({ queryKey: ['subscription-detail'] })
+    },
+    onError: (err) => {
+      toast.error(getStatusChangeErrorMessage(err))
+    },
+  })
+
   const { data: approvalDetails, isLoading: approvalLoading } = useQuery({
     queryKey: ['subscription', viewingApproval?.id],
     queryFn: () => getSubscriptionById(viewingApproval.id),
@@ -142,6 +200,13 @@ export default function SubscriptionsPage() {
         paymentRef: '',
       }
     },
+  })
+
+  const { data: subDetails, isLoading: subDetailLoading } = useQuery({
+    queryKey: ['subscription-detail', viewingSub?.id],
+    queryFn: () => getSubscriptionById(viewingSub.id),
+    enabled: !!viewingSub,
+    select: (res) => normalizeSubscriptionDetail(res.data),
   })
 
   const subscriptions = useMemo(() => data?.subscriptions || [], [data])
@@ -182,6 +247,16 @@ export default function SubscriptionsPage() {
 
   function handleReject(approval, reason) {
     rejectMutation.mutate({ id: approval.id, reason })
+  }
+
+  function handleManageStatus(sub) {
+    if (!sub) return
+    setStatusTarget(sub)
+  }
+
+  function handleStatusSubmit({ status, reason }) {
+    if (!statusTarget?.id) return
+    statusChangeMutation.mutate({ id: statusTarget.id, payload: { status, reason } })
   }
 
   function handleRenew(data) {
@@ -320,6 +395,7 @@ export default function SubscriptionsPage() {
                   page={page}
                   onPageChange={setPage}
                   onView={setViewingSub}
+                  onManageStatus={handleManageStatus}
                 />
               </div>
             </CardContent>
@@ -362,10 +438,21 @@ export default function SubscriptionsPage() {
       />
 
       <SubDetailsDrawer
-        sub={viewingSub}
+        sub={subDetails || viewingSub}
         isOpen={!!viewingSub}
+        isLoading={subDetailLoading}
         onClose={() => setViewingSub(null)}
+        onManageStatus={() => handleManageStatus(subDetails || viewingSub)}
         onRenew={(sub) => { setRenewTarget(sub); setShowRenew(true) }}
+      />
+
+      <StatusChangeModal
+        key={statusTarget?.id || 'closed'}
+        sub={statusTarget}
+        isOpen={!!statusTarget}
+        onClose={() => setStatusTarget(null)}
+        onSubmit={handleStatusSubmit}
+        isSubmitting={statusChangeMutation.isPending}
       />
 
       <RenewModal
