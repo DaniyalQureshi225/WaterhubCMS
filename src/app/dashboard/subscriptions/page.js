@@ -247,7 +247,7 @@ export default function SubscriptionsPage() {
 
   function handleReject(approval, reason) {
     rejectMutation.mutate({ id: approval.id, reason })
-  }
+  } 
 
   function handleManageStatus(sub) {
     if (!sub) return
