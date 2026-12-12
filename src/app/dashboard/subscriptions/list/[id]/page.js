@@ -1,19 +1,32 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import {
   ChevronRight, ArrowLeft, RefreshCw, AlertTriangle,
-  Store, CreditCard, History, PauseCircle, PlayCircle, Ban
+  Store, CreditCard, History, PauseCircle, PlayCircle, Ban,
+  FileCheck2, CheckCircle, XCircle, ExternalLink
 } from 'lucide-react'
 import { Card, CardHeader, CardContent } from '@/components/ui/Card'
-import { SubscriptionStatusBadge } from '@/components/subscriptions/StatusBadges'
+import { SubscriptionStatusBadge, ApplicationStatusBadge } from '@/components/subscriptions/StatusBadges'
 import StatusChangeModal from '@/components/subscriptions/StatusChangeModal'
+import ScreenshotPreview from '@/components/subscriptions/ScreenshotPreview'
+import {
+  ApproveApplicationModal,
+  RejectApplicationModal,
+  CancelApplicationModal,
+} from '@/components/subscriptions/ApplicationActionModals'
 import { useSubscriptionDetail } from '@/hooks/useAdminSubscriptions'
-import { updateSubscriptionStatus } from '@/services/subscription.service'
+import { useAdminApplications } from '@/hooks/useAdminApplications'
+import {
+  updateSubscriptionStatus,
+  approveApplication,
+  rejectApplication,
+  cancelApplication,
+} from '@/services/subscription.service'
 import { getValidTransitions, subscriptionStatusDisplayName } from '@/constants/subscriptionStatus'
 import { formatDate, formatDateTime } from '@/utils/dateUtils'
 import { formatCurrencyAmount, formatDuration, getApiErrorMessage } from '@/utils/subscriptionNormalizer'
@@ -37,7 +50,42 @@ export default function SubscriptionDetailPage() {
   const canAct = !user?.role || ['ADMIN', 'SUPER_ADMIN'].includes(String(user.role).toUpperCase())
 
   const { data: sub, isLoading, isFetching, isError, error, refetch } = useSubscriptionDetail(id)
+  const { data: sellerAppsData, isLoading: appsLoading, refetch: refetchApps } = useAdminApplications(
+    { page: 1, limit: 50 },
+    { enabled: !!sub?.id }
+  )
+
   const [targetStatus, setTargetStatus] = useState(null)
+  const [approveAppTarget, setApproveAppTarget] = useState(null)
+  const [rejectAppTarget, setRejectAppTarget] = useState(null)
+  const [cancelAppTarget, setCancelAppTarget] = useState(null)
+  const [approvalSuccess, setApprovalSuccess] = useState(null)
+
+  const sellerApplications = useMemo(() => {
+    const all = sellerAppsData?.applications || []
+    if (!sub) return []
+    const matched = all.filter((app) => {
+      if (sub.applicationId && app.id === sub.applicationId) return true
+      if (sub.sellerId && app.sellerId && String(app.sellerId) === String(sub.sellerId)) return true
+      if (sub.phone && sub.phone !== 'N/A' && app.phone && app.phone === sub.phone) return true
+      return false
+    })
+    return matched.sort((a, b) => {
+      if (a.status === 'PENDING' && b.status !== 'PENDING') return -1
+      if (a.status !== 'PENDING' && b.status === 'PENDING') return 1
+      return new Date(b.applicationDate || 0) - new Date(a.applicationDate || 0)
+    })
+  }, [sellerAppsData, sub])
+
+  function invalidateAll() {
+    queryClient.invalidateQueries({ queryKey: ['subscription-detail', id] })
+    queryClient.invalidateQueries({ queryKey: ['admin-subscriptions'] })
+    queryClient.invalidateQueries({ queryKey: ['subscription-applications'] })
+    queryClient.invalidateQueries({ queryKey: ['subscription-application'] })
+    queryClient.invalidateQueries({ queryKey: ['sub-count'] })
+    queryClient.invalidateQueries({ queryKey: ['app-count'] })
+    queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+  }
 
   const statusMutation = useMutation({
     mutationFn: (payload) => updateSubscriptionStatus(id, payload),
@@ -53,13 +101,58 @@ export default function SubscriptionDetailPage() {
       }
 
       setTargetStatus(null)
-      queryClient.invalidateQueries({ queryKey: ['subscription-detail', id] })
-      queryClient.invalidateQueries({ queryKey: ['admin-subscriptions'] })
-      queryClient.invalidateQueries({ queryKey: ['sub-count'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      invalidateAll()
     },
     onError: (err) => {
       toast.error(getApiErrorMessage(err, 'Unable to update subscription status.'))
+    },
+  })
+
+  const approveAppMutation = useMutation({
+    mutationFn: (app) => approveApplication(app.id),
+    onSuccess: (res, app) => {
+      const payload = res?.data || {}
+      const newSub = payload.subscription || payload
+      toast.success(res?.message || 'Application approved and subscription activated.')
+      setApprovalSuccess({
+        message: res?.message || 'Application approved successfully.',
+        subscriptionId: newSub?._id || newSub?.id || payload.subscriptionId || null,
+        startDate: newSub?.startDate || payload.startDate || null,
+        endDate: newSub?.endDate || newSub?.expiryDate || payload.endDate || null,
+        amount: newSub?.amount ?? newSub?.price ?? app.amount,
+        currency: newSub?.currency || app.currency || 'PKR',
+        planName: newSub?.planSnapshot?.name || newSub?.planName || app.planName,
+      })
+      setApproveAppTarget(null)
+      invalidateAll()
+    },
+    onError: (err) => {
+      if (err.response?.status === 409) invalidateAll()
+      toast.error(getApiErrorMessage(err, 'Failed to approve application.'))
+    },
+  })
+
+  const rejectAppMutation = useMutation({
+    mutationFn: ({ appId, reason }) => rejectApplication(appId, reason),
+    onSuccess: (res) => {
+      toast.success(res?.message || 'Application rejected.')
+      setRejectAppTarget(null)
+      invalidateAll()
+    },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err, 'Failed to reject application.'))
+    },
+  })
+
+  const cancelAppMutation = useMutation({
+    mutationFn: ({ appId, reason }) => cancelApplication(appId, reason),
+    onSuccess: (res) => {
+      toast.success(res?.message || 'Application cancelled.')
+      setCancelAppTarget(null)
+      invalidateAll()
+    },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err, 'Failed to cancel application.'))
     },
   })
 
@@ -103,6 +196,7 @@ export default function SubscriptionDetailPage() {
   const canCancel = sub.status !== 'CANCELLED' && transitions.includes('CANCELLED')
   const isCancelled = sub.status === 'CANCELLED'
   const isSuspended = sub.status === 'SUSPENDED'
+  const pendingApp = sellerApplications.find((a) => a.status === 'PENDING')
 
   return (
     <div className="space-y-6">
@@ -131,7 +225,7 @@ export default function SubscriptionDetailPage() {
           </Link>
           <button
             type="button"
-            onClick={() => refetch()}
+            onClick={() => { refetch(); refetchApps() }}
             disabled={isFetching}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           >
@@ -167,6 +261,54 @@ export default function SubscriptionDetailPage() {
           )}
         </div>
       </div>
+
+      {approvalSuccess && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+          <div className="flex items-center gap-2 text-emerald-800 font-semibold text-sm">
+            <CheckCircle size={18} className="text-emerald-600" />
+            <span>{approvalSuccess.message}</span>
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-emerald-900">
+            {approvalSuccess.subscriptionId && (
+              <span>
+                New Subscription:{' '}
+                <Link
+                  href={`/dashboard/subscriptions/list/${approvalSuccess.subscriptionId}`}
+                  className="font-mono font-semibold underline"
+                >
+                  {approvalSuccess.subscriptionId}
+                </Link>
+              </span>
+            )}
+            {approvalSuccess.planName && <span>Plan: <strong>{approvalSuccess.planName}</strong></span>}
+            {approvalSuccess.amount != null && (
+              <span>Amount: <strong>{formatCurrencyAmount(approvalSuccess.amount, approvalSuccess.currency)}</strong></span>
+            )}
+            {approvalSuccess.startDate && <span>Start: <strong>{formatDateTime(approvalSuccess.startDate)}</strong></span>}
+            {approvalSuccess.endDate && <span>Expiry: <strong>{formatDateTime(approvalSuccess.endDate)}</strong></span>}
+          </div>
+        </div>
+      )}
+
+      {pendingApp && (
+        <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <FileCheck2 size={19} className="text-orange-600 mt-0.5 flex-shrink-0" />
+            <div className="text-sm text-orange-900">
+              <p className="font-semibold">Pending Purchase Application Found</p>
+              <p className="text-xs text-orange-800 mt-0.5">
+                This seller applied for <strong>{pendingApp.planName}</strong> ({formatCurrencyAmount(pendingApp.amount, pendingApp.currency)}). Review the payment screenshot and approve below or open the application detail view.
+              </p>
+            </div>
+          </div>
+          <Link
+            href={`/dashboard/subscriptions/applications/${pendingApp.id}`}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-medium whitespace-nowrap"
+          >
+            Open Application <ExternalLink size={13} />
+          </Link>
+        </div>
+      )}
 
       {isCancelled && (
         <div className="rounded-xl border border-slate-300 bg-slate-900 text-slate-100 p-4 flex items-start gap-3">
@@ -279,6 +421,110 @@ export default function SubscriptionDetailPage() {
                       {sub.planSnapshot.features.map((f, i) => <li key={i}>{f}</li>)}
                     </ul>
                   )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <FileCheck2 size={17} className="text-blue-600" />
+                  <h2 className="text-base font-semibold text-slate-900">Seller Purchase Applications</h2>
+                </div>
+                <Link
+                  href="/dashboard/subscriptions/applications"
+                  className="text-xs font-medium text-blue-600 hover:underline"
+                >
+                  All Applications
+                </Link>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {appsLoading ? (
+                <div className="flex items-center justify-center py-6">
+                  <div className="animate-spin h-6 w-6 border-3 border-blue-600 border-t-transparent rounded-full" />
+                </div>
+              ) : sellerApplications.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+                  No purchase applications found for this seller. When a seller applies for a paid plan and uploads a payment screenshot, it appears in{' '}
+                  <Link href="/dashboard/subscriptions/applications" className="text-blue-600 font-medium hover:underline">
+                    Subscription Applications
+                  </Link>{' '}
+                  for approval.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {sellerApplications.map((app) => (
+                    <div key={app.id} className="rounded-xl border border-slate-200 p-4 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-semibold text-slate-900">{app.planName}</span>
+                            <ApplicationStatusBadge status={app.status} />
+                          </div>
+                          <p className="text-xs text-slate-500">
+                            Applied: {formatDateTime(app.applicationDate)} • Amount:{' '}
+                            <strong className="text-slate-800">{formatCurrencyAmount(app.amount, app.currency)}</strong>
+                          </p>
+                          <p className="text-[11px] font-mono text-slate-400">Application ID: {app.id}</p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={`/dashboard/subscriptions/applications/${app.id}`}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            View Full <ExternalLink size={12} />
+                          </Link>
+                          {canAct && app.status === 'PENDING' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setApproveAppTarget(app)}
+                                disabled={approveAppMutation.isPending}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium disabled:opacity-60"
+                              >
+                                <CheckCircle size={13} /> Approve & Activate
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRejectAppTarget(app)}
+                                disabled={rejectAppMutation.isPending}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-medium disabled:opacity-60"
+                              >
+                                <XCircle size={13} /> Reject
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setCancelAppTarget(app)}
+                                disabled={cancelAppMutation.isPending}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-medium disabled:opacity-60"
+                              >
+                                <Ban size={13} /> Cancel
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      {app.paymentScreenshotPath && (
+                        <div>
+                          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-2">
+                            Applicant Payment Screenshot
+                          </span>
+                          <ScreenshotPreview path={app.paymentScreenshotPath} alt="Payment proof screenshot" />
+                        </div>
+                      )}
+
+                      {app.rejectionReason && (
+                        <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-xs text-red-800">
+                          <strong>Rejection Reason:</strong> {app.rejectionReason}
+                        </div>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
             </CardContent>
@@ -420,6 +666,30 @@ export default function SubscriptionDetailPage() {
         onClose={() => !statusMutation.isPending && setTargetStatus(null)}
         onSubmit={(payload) => statusMutation.mutate(payload)}
         isSubmitting={statusMutation.isPending}
+      />
+
+      <ApproveApplicationModal
+        application={approveAppTarget}
+        isOpen={!!approveAppTarget}
+        onClose={() => !approveAppMutation.isPending && setApproveAppTarget(null)}
+        onConfirm={(app) => approveAppMutation.mutate(app)}
+        isSubmitting={approveAppMutation.isPending}
+      />
+
+      <RejectApplicationModal
+        application={rejectAppTarget}
+        isOpen={!!rejectAppTarget}
+        onClose={() => !rejectAppMutation.isPending && setRejectAppTarget(null)}
+        onConfirm={(app, reason) => rejectAppMutation.mutate({ appId: app.id, reason })}
+        isSubmitting={rejectAppMutation.isPending}
+      />
+
+      <CancelApplicationModal
+        application={cancelAppTarget}
+        isOpen={!!cancelAppTarget}
+        onClose={() => !cancelAppMutation.isPending && setCancelAppTarget(null)}
+        onConfirm={(app, reason) => cancelAppMutation.mutate({ appId: app.id, reason })}
+        isSubmitting={cancelAppMutation.isPending}
       />
     </div>
   )

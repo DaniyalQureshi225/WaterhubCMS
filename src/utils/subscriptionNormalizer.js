@@ -6,13 +6,23 @@ export function extractListAndMeta(res, fallbackKeys = []) {
 
   const data = res.data
   let items = []
+  const candidateKeys = [...fallbackKeys, 'items', 'results', 'records', 'docs', 'list']
 
   if (Array.isArray(data)) {
     items = data
   } else if (data && typeof data === 'object') {
-    for (const key of [...fallbackKeys, 'items', 'results', 'records', 'docs']) {
+    for (const key of candidateKeys) {
       if (Array.isArray(data[key])) {
         items = data[key]
+        break
+      }
+    }
+  }
+
+  if (items.length === 0 && typeof res === 'object') {
+    for (const key of candidateKeys) {
+      if (Array.isArray(res[key])) {
+        items = res[key]
         break
       }
     }
@@ -187,7 +197,25 @@ export function normalizeApplication(raw) {
   const amount = a.amount ?? a.paymentAmount ?? snapshot?.price ?? null
   const currency = a.currency || snapshot?.currency || 'PKR'
 
-  const rawScreenshot = a.paymentScreenshot || a.screenshotUrl || a.screenshot || a.receiptUrl || null
+  const rawScreenshotField =
+    a.paymentScreenshot ||
+    a.screenshotUrl ||
+    a.screenshot ||
+    a.receiptUrl ||
+    a.paymentProof ||
+    a.paymentImage ||
+    a.proofImage ||
+    a.proofUrl ||
+    a.receipt ||
+    a.imageUrl ||
+    a.image ||
+    a.attachment ||
+    null
+
+  const rawScreenshot = rawScreenshotField && typeof rawScreenshotField === 'object'
+    ? (rawScreenshotField.url || rawScreenshotField.path || rawScreenshotField.secure_url || null)
+    : rawScreenshotField
+
   const paymentScreenshotUrl = getImageUrl(rawScreenshot)
 
   const subscriptionRef = a.subscriptionId && typeof a.subscriptionId === 'object'
