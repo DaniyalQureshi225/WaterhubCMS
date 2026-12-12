@@ -2,6 +2,7 @@ import apiClient from '@/api/axios'
 import { ENDPOINTS } from '@/api/endpoints'
 import { buildQueryString } from '@/api/queryParams'
 
+// Entitlements (Subscription records)
 export async function getSubscriptions(params = {}) {
   const { data } = await apiClient.get(`${ENDPOINTS.SUBSCRIPTIONS.LIST}${buildQueryString(params)}`)
   return data
@@ -12,23 +13,41 @@ export async function getSubscriptionById(id) {
   return data
 }
 
-export async function approveSubscription(id) {
-  const { data } = await apiClient.patch(ENDPOINTS.SUBSCRIPTIONS.APPROVE(id))
-  return data
-}
-
-export async function rejectSubscription(id, reason) {
-  const { data } = await apiClient.patch(ENDPOINTS.SUBSCRIPTIONS.REJECT(id), { reason })
-  return data
-}
-
 export async function updateSubscriptionStatus(subscriptionId, payload) {
   const { data } = await apiClient.patch(ENDPOINTS.SUBSCRIPTIONS.STATUS(subscriptionId), payload)
   return data
 }
 
-export async function getPlans() {
-  const { data } = await apiClient.get(ENDPOINTS.SUBSCRIPTIONS.PLANS.LIST)
+// Purchase Applications
+export async function getApplications(params = {}) {
+  const { data } = await apiClient.get(`${ENDPOINTS.SUBSCRIPTIONS.APPLICATIONS.LIST}${buildQueryString(params)}`)
+  return data
+}
+
+export async function getApplicationById(id) {
+  const { data } = await apiClient.get(ENDPOINTS.SUBSCRIPTIONS.APPLICATIONS.DETAILS(id))
+  return data
+}
+
+export async function approveApplication(id) {
+  const { data } = await apiClient.patch(ENDPOINTS.SUBSCRIPTIONS.APPLICATIONS.APPROVE(id))
+  return data
+}
+
+export async function rejectApplication(id, reason) {
+  const { data } = await apiClient.patch(ENDPOINTS.SUBSCRIPTIONS.APPLICATIONS.REJECT(id), { reason })
+  return data
+}
+
+export async function cancelApplication(id, reason) {
+  const payload = reason && reason.trim() ? { reason: reason.trim() } : {}
+  const { data } = await apiClient.patch(ENDPOINTS.SUBSCRIPTIONS.APPLICATIONS.CANCEL(id), payload)
+  return data
+}
+
+// Subscription Plans
+export async function getPlans(params = {}) {
+  const { data } = await apiClient.get(`${ENDPOINTS.SUBSCRIPTIONS.PLANS.LIST}${buildQueryString(params)}`)
   return data
 }
 

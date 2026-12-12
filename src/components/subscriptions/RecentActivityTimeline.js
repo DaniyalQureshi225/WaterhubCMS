@@ -1,24 +1,23 @@
 'use client'
 
-import { useMemo } from 'react'
 import { CheckCircle, XCircle, Clock, CreditCard, RotateCcw, UserPlus } from 'lucide-react'
 import { useSubscriptionActivity } from '@/hooks/useSubscriptionAnalytics'
 
 const iconMap = {
   approve: { icon: CheckCircle, color: 'text-emerald-600 bg-emerald-50' },
   reject: { icon: XCircle, color: 'text-red-600 bg-red-50' },
-  expire: { icon: Clock, color: 'text-amber-600 bg-amber-50' },
+  expire: { icon: Clock, color: 'text-slate-600 bg-slate-100' },
   purchase: { icon: CreditCard, color: 'text-blue-600 bg-blue-50' },
   renew: { icon: RotateCcw, color: 'text-indigo-600 bg-indigo-50' },
-  trial: { icon: UserPlus, color: 'text-violet-600 bg-violet-50' },
+  trial: { icon: UserPlus, color: 'text-blue-600 bg-blue-50' },
 }
 
-export default function RecentActivityTimeline({ subscriptions = [], trialUsers = [] }) {
-  const activities = useSubscriptionActivity(subscriptions, trialUsers)
+export default function RecentActivityTimeline({ subscriptions = [] }) {
+  const activities = useSubscriptionActivity(subscriptions)
 
   if (activities.length === 0) {
     return (
-      <div className="p-8 text-center text-slate-500">
+      <div className="p-8 text-center text-sm text-slate-400">
         No recent subscription activity.
       </div>
     )

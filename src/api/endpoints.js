@@ -19,9 +19,14 @@ export const ENDPOINTS = {
   SUBSCRIPTIONS: {
     LIST: '/subscriptions',
     DETAILS: (id) => `/subscriptions/${id}`,
-    APPROVE: (id) => `/subscriptions/${id}/approve`,
-    REJECT: (id) => `/subscriptions/${id}/reject`,
     STATUS: (id) => `/subscriptions/${id}/status`,
+    APPLICATIONS: {
+      LIST: '/subscriptions/applications',
+      DETAILS: (id) => `/subscriptions/applications/${id}`,
+      APPROVE: (id) => `/subscriptions/applications/${id}/approve`,
+      REJECT: (id) => `/subscriptions/applications/${id}/reject`,
+      CANCEL: (id) => `/subscriptions/applications/${id}/cancel`,
+    },
     PLANS: {
       LIST: '/subscriptions/plans',
       DETAILS: (id) => `/subscriptions/plans/${id}`,

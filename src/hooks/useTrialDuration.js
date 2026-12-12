@@ -7,14 +7,22 @@ export function useTrialDuration() {
   return useQuery({
     queryKey: ['trial-duration'],
     queryFn: getTrialDuration,
-    select: (res) => res.data?.trialDays ?? 7,
+    select: (res) => {
+      const d = res?.data || res || {}
+      return {
+        days: d.trialDays ?? d.days ?? d.duration ?? null,
+        defaultDays: d.defaultTrialDays ?? d.defaultDays ?? 7,
+        updatedAt: d.updatedAt || d.lastUpdatedAt || null,
+        updatedBy: d.updatedBy?.name || d.updatedBy?.email || (typeof d.updatedBy === 'string' ? d.updatedBy : null),
+      }
+    },
   })
 }
 
 export function useUpdateTrialDuration() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (trialDays) => updateTrialDuration(trialDays),
+    mutationFn: (days) => updateTrialDuration(days),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['trial-duration'] })
     },

@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
-import { useRouter, usePathname } from 'next/navigation'
+import { useState, useEffect, useCallback, Suspense } from 'react'
+import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import {
-  Droplets, LayoutDashboard, Search, Bell, ChevronDown,
+  Droplets, LayoutDashboard, Search, Bell, ChevronDown, ChevronRight,
   Menu, LogOut, Settings, CreditCard, Shield, Megaphone, Bug
 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -12,21 +12,73 @@ import useAuthStore from '@/store/authStore'
 import { ProactiveTokenRefresher } from '@/hooks/useProactiveTokenRefresh'
 import { onSessionExpired } from '@/api/sessionEvents'
 
+const subscriptionNavItems = [
+  { name: 'Subscription Dashboard', path: '/dashboard/subscriptions', exact: true },
+  { name: 'Subscription Applications', path: '/dashboard/subscriptions/applications' },
+  { name: 'Active Subscriptions', path: '/dashboard/subscriptions/list?status=ACTIVE', status: 'ACTIVE' },
+  { name: 'Trial Subscriptions', path: '/dashboard/subscriptions/list?status=TRIAL', status: 'TRIAL' },
+  { name: 'Expired Subscriptions', path: '/dashboard/subscriptions/list?status=EXPIRED', status: 'EXPIRED' },
+  { name: 'Suspended Subscriptions', path: '/dashboard/subscriptions/list?status=SUSPENDED', status: 'SUSPENDED' },
+  { name: 'Cancelled Subscriptions', path: '/dashboard/subscriptions/list?status=CANCELLED', status: 'CANCELLED' },
+  { name: 'Rejected Subscriptions', path: '/dashboard/subscriptions/list?status=REJECTED', status: 'REJECTED' },
+  { name: 'Subscription Plans', path: '/dashboard/subscriptions/plans' },
+  { name: 'Trial Configuration', path: '/dashboard/subscriptions/trial-settings' },
+]
+
 const sidebarItems = [
   { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
-  { name: 'Subscriptions', icon: CreditCard, path: '/dashboard/subscriptions' },
+  { name: 'Subscriptions', icon: CreditCard, path: '/dashboard/subscriptions', children: subscriptionNavItems },
   { name: 'Advertisements', icon: Shield, path: '/dashboard/advertisements' },
   { name: 'Notifications', icon: Megaphone, path: '/dashboard/notifications' },
   { name: 'Crash Logs', icon: Bug, path: '/dashboard/crash-logs', adminOnly: true },
   { name: 'Settings', icon: Settings, path: '/dashboard/settings' },
 ]
 
+function SubscriptionSubMenu({ pathname, onNavigate }) {
+  const searchParams = useSearchParams()
+  const activeStatus = (searchParams.get('status') || '').toUpperCase()
+
+  return (
+    <div className="mt-1 ml-4 pl-3 border-l border-slate-200 space-y-0.5">
+      {subscriptionNavItems.map((sub) => {
+        let isSubActive = false
+        if (sub.exact) {
+          isSubActive = pathname === sub.path
+        } else if (sub.status) {
+          isSubActive = pathname === '/dashboard/subscriptions/list' && activeStatus === sub.status
+        } else {
+          isSubActive = pathname === sub.path || pathname.startsWith(`${sub.path}/`)
+        }
+
+        return (
+          <button
+            key={sub.name}
+            onClick={() => onNavigate(sub.path)}
+            className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors text-left ${
+              isSubActive
+                ? 'bg-blue-50 text-blue-700'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${isSubActive ? 'bg-blue-600' : 'bg-slate-300'}`} />
+            <span className="truncate">{sub.name}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function DashboardLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [subsManualOpen, setSubsManualOpen] = useState(null)
   const router = useRouter()
   const pathname = usePathname()
   const { user, clearAuth, hydrate, _hydrated, isAuthenticated } = useAuthStore()
+
+  const isInSubscriptions = pathname.startsWith('/dashboard/subscriptions')
+  const subsExpanded = subsManualOpen !== null ? subsManualOpen : isInSubscriptions
 
   // Hydrate on mount
   useEffect(() => {
@@ -77,6 +129,11 @@ export default function DashboardLayout({ children }) {
     router.push('/')
   }, [clearAuth, router])
 
+  const handleNavigate = useCallback((path) => {
+    router.push(path)
+    setSidebarOpen(false)
+  }, [router])
+
   // Show loading while hydrating
   if (!_hydrated) {
     return (
@@ -110,35 +167,56 @@ export default function DashboardLayout({ children }) {
         </div>
 
         <div className="flex flex-col justify-between h-[calc(100%-70px)]">
-          <nav className="p-3 space-y-0.5">
+          <nav className="p-3 space-y-0.5 overflow-y-auto flex-1 scrollbar-thin">
             {sidebarItems
               .filter(item => !item.adminOnly || user?.role === 'ADMIN')
               .map(item => {
-              const isActive = pathname === item.path
+              const hasChildren = Array.isArray(item.children) && item.children.length > 0
+              const isActive = hasChildren
+                ? pathname.startsWith(item.path)
+                : pathname === item.path
+
               return (
-                <button
-                  key={item.name}
-                  onClick={() => {
-                    router.push(item.path)
-                    setSidebarOpen(false)
-                  }}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 ${
-                    isActive
-                      ? 'bg-blue-50 text-blue-700 shadow-sm'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <item.icon size={19} className={isActive ? 'text-blue-600' : 'text-slate-400'} />
-                  <span>{item.name}</span>
-                  {isActive && (
-                    <span className="ml-auto w-1.5 h-1.5 rounded-full bg-blue-600" />
+                <div key={item.name}>
+                  <button
+                    onClick={() => {
+                      if (hasChildren) {
+                        setSubsManualOpen(!subsExpanded)
+                        if (!isInSubscriptions) {
+                          handleNavigate(item.path)
+                        }
+                      } else {
+                        handleNavigate(item.path)
+                      }
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 ${
+                      isActive
+                        ? 'bg-blue-50 text-blue-700 shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    <item.icon size={19} className={isActive ? 'text-blue-600' : 'text-slate-400'} />
+                    <span>{item.name}</span>
+                    {hasChildren ? (
+                      subsExpanded
+                        ? <ChevronDown size={15} className="ml-auto text-slate-400" />
+                        : <ChevronRight size={15} className="ml-auto text-slate-400" />
+                    ) : isActive && (
+                      <span className="ml-auto w-1.5 h-1.5 rounded-full bg-blue-600" />
+                    )}
+                  </button>
+
+                  {hasChildren && subsExpanded && (
+                    <Suspense fallback={null}>
+                      <SubscriptionSubMenu pathname={pathname} onNavigate={handleNavigate} />
+                    </Suspense>
                   )}
-                </button>
+                </div>
               )
             })}
           </nav>
 
-          <div className="p-3 border-t border-slate-200">
+          <div className="p-3 border-t border-slate-200 flex-shrink-0">
             <button
               onClick={handleLogout}
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-red-50 hover:text-red-600 transition-all duration-150"

@@ -1,14 +1,8 @@
 'use client'
 
 import { Search, Eye, MoreHorizontal } from 'lucide-react'
-import Badge from '@/components/ui/Badge'
-
-const statusVariant = { active: 'active', approved: 'approved', trial: 'trial', expired: 'expired' }
-
-function formatDate(dateStr) {
-  if (!dateStr) return 'N/A'
-  return dateStr.split('T')[0]
-}
+import { SubscriptionStatusBadge } from '@/components/subscriptions/StatusBadges'
+import { formatDate } from '@/utils/dateUtils'
 
 export default function RecentSubscriptions({ subscriptions = [] }) {
   return (
@@ -41,22 +35,22 @@ export default function RecentSubscriptions({ subscriptions = [] }) {
                 <td colSpan={6} className="px-5 py-8 text-center text-sm text-slate-400">No subscriptions found</td>
               </tr>
             )}
-            {subscriptions.map(s => (
-              <tr key={s._id || s.sellerName} className="hover:bg-slate-50 transition-colors">
+            {subscriptions.map((s) => (
+              <tr key={s._id || s.id || s.sellerName} className="hover:bg-slate-50 transition-colors">
                 <td className="px-5 py-3.5">
                   <span className="text-sm font-medium text-slate-900">{s.shopName || s.sellerName || 'N/A'}</span>
                 </td>
                 <td className="px-5 py-3.5">
-                  <span className="text-sm text-slate-600">{s.plan || s.subscription || 'N/A'}</span>
+                  <span className="text-sm text-slate-600">{s.planSnapshot?.name || s.planName || s.plan?.name || s.plan || 'N/A'}</span>
                 </td>
                 <td className="px-5 py-3.5">
-                  <span className="text-sm font-medium text-slate-900">Rs. {(s.amount || 0).toLocaleString()}</span>
+                  <span className="text-sm font-medium text-slate-900">Rs. {(s.amount || s.price || 0).toLocaleString()}</span>
                 </td>
                 <td className="px-5 py-3.5">
-                  <span className="text-sm text-slate-600">{formatDate(s.createdAt || s.startDate)}</span>
+                  <span className="text-sm text-slate-600">{formatDate(s.startDate || s.createdAt)}</span>
                 </td>
                 <td className="px-5 py-3.5">
-                  <Badge variant={statusVariant[s.status] || s.status}>{s.status || 'N/A'}</Badge>
+                  <SubscriptionStatusBadge status={s.status} />
                 </td>
                 <td className="px-5 py-3.5 text-right">
                   <button className="p-1.5 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors">

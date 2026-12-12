@@ -1,19 +1,25 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
-import { getPlans } from '@/services/subscription.service'
+import { getPlans, getPlanById } from '@/services/subscription.service'
+import { extractListAndMeta, normalizePlan } from '@/utils/subscriptionNormalizer'
 
-export function useAdminPlans() {
+export function useAdminPlans(params = {}) {
   return useQuery({
-    queryKey: ['admin-plans'],
-    queryFn: getPlans,
+    queryKey: ['admin-plans', params],
+    queryFn: () => getPlans(params),
     select: (res) => {
-      const raw = res.data || []
-      return raw.map(p => ({
-        ...p,
-        id: p._id,
-        status: p.status?.toLowerCase() || 'active',
-      }))
+      const { items } = extractListAndMeta(res, ['plans'])
+      return items.map(normalizePlan)
     },
+  })
+}
+
+export function usePlanDetail(id) {
+  return useQuery({
+    queryKey: ['admin-plan', id],
+    queryFn: () => getPlanById(id),
+    enabled: !!id,
+    select: (res) => normalizePlan(res?.data?.plan || res?.data || res),
   })
 }

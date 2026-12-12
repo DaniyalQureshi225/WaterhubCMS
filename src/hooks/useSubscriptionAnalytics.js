@@ -5,194 +5,95 @@ import { useMemo } from 'react'
 function safeDate(dateStr) {
   if (!dateStr) return null
   const d = new Date(dateStr)
-  return isNaN(d.getTime()) ? null : d
+  return Number.isNaN(d.getTime()) ? null : d
 }
 
-function daysBetween(start, end) {
-  if (!start || !end) return 0
-  const diff = end.getTime() - start.getTime()
-  return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)))
-}
-
-function fmtCurrency(amount) {
-  return `Rs. ${(amount || 0).toLocaleString()}`
-}
-
-export function useSubscriptionAnalytics(subscriptions = [], trialUsers = [], plans = []) {
+export function useSubscriptionAnalytics(subscriptions = [], plans = []) {
   const analytics = useMemo(() => {
-    const now = new Date()
-    const next7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
+    const activeSubs = subscriptions.filter((s) => s.status === 'ACTIVE')
+    const trialSubs = subscriptions.filter((s) => s.status === 'TRIAL')
+    const expiredSubs = subscriptions.filter((s) => s.status === 'EXPIRED')
+    const suspendedSubs = subscriptions.filter((s) => s.status === 'SUSPENDED')
+    const cancelledSubs = subscriptions.filter((s) => s.status === 'CANCELLED')
+    const rejectedSubs = subscriptions.filter((s) => s.status === 'REJECTED')
+    const paidSubs = subscriptions.filter((s) => s.type === 'PAID')
 
-    const activeSubs = subscriptions.filter(s => s.status === 'active')
-    const expiredSubs = subscriptions.filter(s => s.status === 'expired')
-    const allTrialSubs = trialUsers
-    const activeTrials = trialUsers.filter(t => t.status !== 'expired')
-    const expiredTrials = trialUsers.filter(t => t.status === 'expired')
+    const statusBreakdown = [
+      { name: 'Active', value: activeSubs.length, color: '#10b981' },
+      { name: 'Trial', value: trialSubs.length, color: '#2563eb' },
+      { name: 'Expired', value: expiredSubs.length, color: '#64748b' },
+      { name: 'Suspended', value: suspendedSubs.length, color: '#f97316' },
+      { name: 'Cancelled', value: cancelledSubs.length, color: '#991b1b' },
+      { name: 'Rejected', value: rejectedSubs.length, color: '#ef4444' },
+    ].filter((item) => item.value > 0)
 
-    const monthlySubs = activeSubs.filter(s => s.plan === 'MONTHLY')
-    const annualSubs = activeSubs.filter(s => s.plan === 'ANNUAL')
+    const planBreakdownMap = new Map()
+    paidSubs.forEach((s) => {
+      const name = s.planName || 'Unknown Plan'
+      const current = planBreakdownMap.get(name) || { plan: name, count: 0, revenue: 0 }
+      current.count += 1
+      current.revenue += Number(s.price) || 0
+      planBreakdownMap.set(name, current)
+    })
 
-    const monthlyRevenue = monthlySubs.reduce((sum, s) => sum + (Number(s.amount) || 0), 0)
-    const annualRevenue = annualSubs.reduce((sum, s) => sum + (Number(s.amount) || 0), 0)
-    const totalRevenue = monthlyRevenue + annualRevenue
-
-    const paidUsers = activeSubs.length
-    const totalTrialUsers = allTrialSubs.length
-    const trialConversionRate = totalTrialUsers > 0
-      ? ((paidUsers / (paidUsers + totalTrialUsers)) * 100).toFixed(1)
-      : null
-
-    const expiringSoon = activeSubs.filter(s => {
-      const endDate = safeDate(s.expiryDate)
-      return endDate && endDate > now && endDate <= next7Days
-    }).length
-
-    const upcomingRenewals = activeSubs.filter(s => {
-      const endDate = safeDate(s.expiryDate)
-      return endDate && endDate > now && endDate <= next7Days
-    }).length
-
-    const upcomingExpirations = expiringSoon
-
-    const averageSubscriptionDuration = (() => {
-      const completedSubs = [...activeSubs, ...expiredSubs].filter(s => s.startDate && s.expiryDate)
-      if (completedSubs.length === 0) return 0
-      const totalDays = completedSubs.reduce((sum, s) => {
-        const start = safeDate(s.startDate)
-        const end = safeDate(s.expiryDate)
-        return sum + daysBetween(start, end)
-      }, 0)
-      return Math.round(totalDays / completedSubs.length)
-    })()
-
-    const averageRevenuePerSubscriber = paidUsers > 0
-      ? Math.round(totalRevenue / paidUsers)
-      : 0
-
-    const trialDuration = (() => {
-      const trialPlan = plans.find(p => p.durationType === 'TRIAL' || p.name?.toLowerCase().includes('trial'))
-      if (trialPlan?.duration) return `${trialPlan.duration} ${trialPlan.durationType || 'Days'}`
-      const firstTrial = allTrialSubs[0]
-      if (firstTrial?.startDate && firstTrial?.expiryDate) {
-        const start = safeDate(firstTrial.startDate)
-        const end = safeDate(firstTrial.expiryDate)
-        if (start && end) return `${daysBetween(start, end)} Days`
-      }
-      return '7 Days'
-    })()
-
-    const renewalCycles = [...new Set(plans.map(p => p.durationType).filter(Boolean))]
-    const activePlans = plans.filter(p => p.status?.toLowerCase() !== 'inactive').length
+    const planBreakdown = Array.from(planBreakdownMap.values())
+    const activePlansCount = plans.filter((p) => p.status === 'ACTIVE').length
 
     return {
-      totalActiveSubscriptions: activeSubs.length,
-      trialUsers: activeTrials.length,
-      paidUsers,
-      monthlySubscribers: monthlySubs.length,
-      annualSubscribers: annualSubs.length,
-      expiredSubscriptions: expiredSubs.length + expiredTrials.length,
-      expiringSoon,
-      monthlyRevenue,
-      annualRevenue,
-      totalRevenue,
-      trialConversionRate: trialConversionRate ? `${trialConversionRate}%` : null,
-      trialDuration,
-      renewalCycles,
-      activePlans,
-      averageSubscriptionDuration,
-      averageRevenuePerSubscriber,
-      upcomingRenewals,
-      upcomingExpirations,
-      totalSubscriptions: subscriptions.length,
-      totalTrialUsers,
+      statusBreakdown,
+      planBreakdown,
+      activePlansCount,
+      sampleSize: subscriptions.length,
     }
-  }, [subscriptions, trialUsers, plans])
+  }, [subscriptions, plans])
 
   return analytics
 }
 
-export function useSubscriptionActivity(subscriptions = [], trialUsers = []) {
-  const activities = useMemo(() => {
+export function useSubscriptionActivity(subscriptions = []) {
+  return useMemo(() => {
     const acts = []
-    const now = new Date()
 
-    subscriptions.forEach(s => {
+    subscriptions.forEach((s) => {
       if (!s.id) return
-      const endDate = safeDate(s.expiryDate)
-      const startDate = safeDate(s.startDate)
-      const createdDate = safeDate(s.requestedOn)
+      const timestamp = safeDate(s.updatedAt || s.createdAt || s.startDate)
+      if (!timestamp) return
 
-      if (s.status === 'expired' && endDate) {
-        acts.push({
-          type: 'expire',
-          action: `${s.sellerName || 'A seller'}'s subscription expired`,
-          seller: s.sellerName || 'Unknown',
-          plan: s.plan,
-          time: endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-          timestamp: endDate.getTime(),
-        })
+      const status = s.status
+      let type = 'purchase'
+      let action = `${s.sellerName} — ${s.planName}`
+
+      if (status === 'TRIAL') {
+        type = 'trial'
+        action = `${s.sellerName} is on Trial`
+      } else if (status === 'ACTIVE') {
+        type = 'approve'
+        action = `${s.sellerName} has Active ${s.planName}`
+      } else if (status === 'EXPIRED') {
+        type = 'expire'
+        action = `${s.sellerName}'s ${s.planName} expired`
+      } else if (status === 'SUSPENDED') {
+        type = 'reject'
+        action = `${s.sellerName}'s subscription was suspended`
+      } else if (status === 'CANCELLED') {
+        type = 'reject'
+        action = `${s.sellerName}'s subscription was cancelled`
+      } else if (status === 'REJECTED') {
+        type = 'reject'
+        action = `${s.sellerName}'s subscription was rejected`
       }
 
-      if (s.status === 'active' && startDate) {
-        const isNew = createdDate && (now.getTime() - createdDate.getTime()) < 30 * 24 * 60 * 60 * 1000
-        if (isNew) {
-          acts.push({
-            type: 'purchase',
-            action: `${s.sellerName || 'A seller'} purchased ${s.plan} Plan`,
-            seller: s.sellerName || 'Unknown',
-            plan: s.plan,
-            time: createdDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-            timestamp: createdDate.getTime(),
-          })
-        } else if (endDate && endDate > now && daysBetween(now, endDate) <= 7) {
-          acts.push({
-            type: 'renew',
-            action: `${s.sellerName || 'A seller'} renewed ${s.plan} Plan`,
-            seller: s.sellerName || 'Unknown',
-            plan: s.plan,
-            time: startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-            timestamp: startDate.getTime(),
-          })
-        }
-      }
+      acts.push({
+        id: s.id,
+        type,
+        action,
+        seller: s.sellerName,
+        plan: s.planName,
+        time: timestamp.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+        timestamp: timestamp.getTime(),
+      })
     })
 
-    trialUsers.forEach(t => {
-      if (!t.id) return
-      const startDate = safeDate(t.startDate)
-      const endDate = safeDate(t.expiryDate)
-      const createdDate = safeDate(t.requestedOn)
-
-      if (t.status === 'expired' && endDate) {
-        acts.push({
-          type: 'expire',
-          action: `${t.sellerName || 'A seller'}'s trial expired`,
-          seller: t.sellerName || 'Unknown',
-          plan: 'Trial',
-          time: endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-          timestamp: endDate.getTime(),
-        })
-      }
-
-      if (t.status !== 'expired' && startDate && createdDate) {
-        const isNew = (now.getTime() - createdDate.getTime()) < 30 * 24 * 60 * 60 * 1000
-        if (isNew) {
-          acts.push({
-            type: 'trial',
-            action: `${t.sellerName || 'A seller'} started Trial`,
-            seller: t.sellerName || 'Unknown',
-            plan: 'Trial',
-            time: startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-            timestamp: createdDate.getTime(),
-          })
-        }
-      }
-    })
-
-    return acts
-      .sort((a, b) => b.timestamp - a.timestamp)
-      .slice(0, 10)
-  }, [subscriptions, trialUsers])
-
-  return activities
+    return acts.sort((a, b) => b.timestamp - a.timestamp).slice(0, 8)
+  }, [subscriptions])
 }

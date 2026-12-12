@@ -6,7 +6,7 @@ export async function getTrialDuration() {
   return data
 }
 
-export async function updateTrialDuration(trialDays) {
-  const { data } = await apiClient.patch(ENDPOINTS.SETTINGS.TRIAL_DURATION, { days: trialDays })
+export async function updateTrialDuration(days) {
+  const { data } = await apiClient.patch(ENDPOINTS.SETTINGS.TRIAL_DURATION, { days })
   return data
 }
