@@ -42,6 +42,13 @@ export const ENDPOINTS = {
     UPDATE: (id) => `/advertisements/${id}`,
     DELETE: (id) => `/advertisements/${id}`,
   },
+  SERVICES: {
+    LIST: '/services',
+    CREATE: '/services',
+    DETAILS: (id) => `/services/${id}`,
+    UPDATE: (id) => `/services/${id}`,
+    DELETE: (id) => `/services/${id}`,
+  },
   NOTIFICATIONS: {
     LIST: '/notifications',
     CREATE: '/notifications',

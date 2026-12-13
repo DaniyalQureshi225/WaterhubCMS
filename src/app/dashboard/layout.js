@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, Suspense } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import {
   Droplets, LayoutDashboard, Search, Bell, ChevronDown, ChevronRight,
-  Menu, LogOut, Settings, CreditCard, Shield, Megaphone, Bug
+  Menu, LogOut, Settings, CreditCard, Shield, Megaphone, Bug, Wrench
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Avatar from '@/components/ui/Avatar'
@@ -29,6 +29,7 @@ const sidebarItems = [
   { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
   { name: 'Subscriptions', icon: CreditCard, path: '/dashboard/subscriptions', children: subscriptionNavItems },
   { name: 'Advertisements', icon: Shield, path: '/dashboard/advertisements' },
+  { name: 'Services', icon: Wrench, path: '/dashboard/services' },
   { name: 'Notifications', icon: Megaphone, path: '/dashboard/notifications' },
   { name: 'Crash Logs', icon: Bug, path: '/dashboard/crash-logs', adminOnly: true },
   { name: 'Settings', icon: Settings, path: '/dashboard/settings' },
