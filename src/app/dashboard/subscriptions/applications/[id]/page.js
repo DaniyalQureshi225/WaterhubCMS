@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import {
   ChevronRight, ArrowLeft, CheckCircle, XCircle, Ban, RefreshCw,
-  AlertTriangle, Store, Layers, CreditCard, FileText
+  AlertTriangle, Store, Layers, CreditCard, FileText, IdCard
 } from 'lucide-react'
 import { Card, CardHeader, CardContent } from '@/components/ui/Card'
 import { ApplicationStatusBadge } from '@/components/subscriptions/StatusBadges'
@@ -273,6 +273,48 @@ export default function ApplicationDetailPage() {
               </div>
 
               <ScreenshotPreview path={app.paymentScreenshotPath} alt="Payment proof screenshot" />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <IdCard size={17} className="text-blue-600" />
+                <h2 className="text-base font-semibold text-slate-900">CNIC & Identity Verification</h2>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 rounded-xl p-4 text-sm">
+                <div>
+                  <span className="text-xs text-slate-500 block">Account Title</span>
+                  <span className="font-medium text-slate-900">{app.accountTitle || 'N/A'}</span>
+                </div>
+                <div>
+                  <span className="text-xs text-slate-500 block">Name as per CNIC</span>
+                  <span className="font-medium text-slate-900">{app.nameAsPerCnic || 'N/A'}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <span className="text-xs font-medium text-slate-600 block">CNIC Front Image</span>
+                  <ScreenshotPreview
+                    path={app.cnicFrontImage}
+                    alt="CNIC front image"
+                    emptyMessage="No CNIC front image uploaded"
+                    downloadName="cnic-front"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <span className="text-xs font-medium text-slate-600 block">CNIC Back Image</span>
+                  <ScreenshotPreview
+                    path={app.cnicBackImage}
+                    alt="CNIC back image"
+                    emptyMessage="No CNIC back image uploaded"
+                    downloadName="cnic-back"
+                  />
+                </div>
+              </div>
             </CardContent>
           </Card>
 

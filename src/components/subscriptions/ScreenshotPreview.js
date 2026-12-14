@@ -5,7 +5,12 @@ import { Image as ImageIcon, Maximize2, X, Download, AlertCircle } from 'lucide-
 import apiClient from '@/api/axios'
 import { getImageUrl } from '@/api/imageUrl'
 
-export default function ScreenshotPreview({ path, alt = 'Payment Screenshot' }) {
+export default function ScreenshotPreview({
+  path,
+  alt = 'Payment Screenshot',
+  emptyMessage = 'No payment screenshot uploaded',
+  downloadName = 'payment-screenshot',
+}) {
   const resolvedUrl = getImageUrl(path)
   const [fallbackState, setFallbackState] = useState({ url: null, src: null, failed: false })
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -42,7 +47,7 @@ export default function ScreenshotPreview({ path, alt = 'Payment Screenshot' }) 
       <div className="w-full aspect-video rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center">
         <div className="flex flex-col items-center gap-2 text-slate-400">
           <ImageIcon size={36} />
-          <span className="text-sm">No payment screenshot uploaded</span>
+          <span className="text-sm">{emptyMessage}</span>
         </div>
       </div>
     )
@@ -88,7 +93,7 @@ export default function ScreenshotPreview({ path, alt = 'Payment Screenshot' }) 
             </button>
             <a
               href={imgSrc || resolvedUrl}
-              download="payment-screenshot"
+              download={downloadName}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/90 hover:bg-white text-slate-700 text-xs font-medium shadow border border-slate-200"

@@ -218,6 +218,14 @@ export function normalizeApplication(raw) {
 
   const paymentScreenshotUrl = getImageUrl(rawScreenshot)
 
+  const extractUploadPath = (field) => {
+    if (!field) return null
+    if (typeof field === 'object') return field.url || field.path || field.secure_url || null
+    return field
+  }
+  const cnicFrontImage = extractUploadPath(a.cnicFrontImage)
+  const cnicBackImage = extractUploadPath(a.cnicBackImage)
+
   const subscriptionRef = a.subscriptionId && typeof a.subscriptionId === 'object'
     ? (a.subscriptionId._id || a.subscriptionId.id)
     : (a.subscriptionId || (a.generatedSubscription && typeof a.generatedSubscription === 'object' ? (a.generatedSubscription._id || a.generatedSubscription.id) : a.generatedSubscription) || null)
@@ -236,6 +244,12 @@ export function normalizeApplication(raw) {
     currency,
     paymentScreenshotPath: rawScreenshot,
     paymentScreenshotUrl,
+    cnicFrontImage,
+    cnicBackImage,
+    cnicFrontImageUrl: getImageUrl(cnicFrontImage),
+    cnicBackImageUrl: getImageUrl(cnicBackImage),
+    accountTitle: a.accountTitle || null,
+    nameAsPerCnic: a.nameAsPerCnic || null,
     applicationDate: a.appliedAt || a.applicationDate || a.createdAt || null,
     status,
     reviewedAt: a.reviewedAt || a.approvedAt || a.rejectedAt || a.cancelledAt || null,
